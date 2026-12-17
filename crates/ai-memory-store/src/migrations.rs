@@ -320,7 +320,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 118);
+        assert_eq!(version, max_supported_version());
         run(&mut conn).unwrap();
     }
 
