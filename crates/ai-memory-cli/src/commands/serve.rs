@@ -2107,6 +2107,13 @@ pub async fn run(config: &Config, args: ServeArgs) -> Result<()> {
                             wiki: wiki.clone(),
                             trusted_proxy_identity: auth_state.actor_proxy_bearer().is_some(),
                         },
+                    ))
+                    .merge(ai_memory_mcp::agent_api::router(
+                        ai_memory_mcp::agent_api::AgentApiState {
+                            reader: store.reader.clone(),
+                            writer: store.writer.clone(),
+                            wiki: wiki.clone(),
+                        },
                     )),
                 store.reader.clone(),
                 auth_state.clone(),

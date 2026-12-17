@@ -17,6 +17,7 @@ use rusqlite::{Connection, TransactionBehavior};
 mod api_credentials;
 mod auto_improve;
 pub mod belief;
+pub mod candidates;
 mod dashboard;
 pub mod decay;
 mod error;

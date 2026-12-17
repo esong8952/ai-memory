@@ -4662,7 +4662,7 @@ async fn checkpoint_or_500(
         .map_err(|e| internal_err(e.to_string()))
 }
 
-async fn checkpoint_or_warn(wiki: &Wiki, message: impl Into<String>) -> Option<String> {
+pub(crate) async fn checkpoint_or_warn(wiki: &Wiki, message: impl Into<String>) -> Option<String> {
     match wiki.commit_all_async(message).await {
         Ok(Some(oid)) => Some(oid.to_string()),
         Ok(None) => None,

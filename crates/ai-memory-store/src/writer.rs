@@ -1056,6 +1056,22 @@ pub(crate) enum WriteCmd {
         need: crate::ProjectAccess,
         reply: oneshot::Sender<StoreResult<Result<(), ai_memory_core::AuthzError>>>,
     },
+    /// Insert a new pending memory candidate (V119).
+    CreateCandidate {
+        candidate: crate::candidates::NewCandidate,
+        reply: oneshot::Sender<StoreResult<crate::candidates::CandidateRecord>>,
+    },
+    /// Record a review decision on a pending candidate (V119).
+    ReviewCandidate {
+        workspace_id: WorkspaceId,
+        project_id: ProjectId,
+        id: String,
+        decision: crate::candidates::CandidateDecision,
+        reviewer: String,
+        note: Option<String>,
+        result_page_id: Option<String>,
+        reply: oneshot::Sender<StoreResult<Option<crate::candidates::CandidateRecord>>>,
+    },
     Shutdown,
 }
 
@@ -2434,6 +2450,53 @@ impl WriterHandle {
         let (tx, rx) = oneshot::channel();
         self.send(WriteCmd::InsertMessage { message, reply: tx })
             .await?;
+        rx.await.map_err(|_| StoreError::WriterClosed)?
+    }
+
+    /// Insert a new pending memory candidate (V119).
+    ///
+    /// # Errors
+    /// Returns [`StoreError::WriterClosed`] or propagates SQL errors.
+    pub async fn create_candidate(
+        &self,
+        candidate: crate::candidates::NewCandidate,
+    ) -> StoreResult<crate::candidates::CandidateRecord> {
+        let (tx, rx) = oneshot::channel();
+        self.send(WriteCmd::CreateCandidate {
+            candidate,
+            reply: tx,
+        })
+        .await?;
+        rx.await.map_err(|_| StoreError::WriterClosed)?
+    }
+
+    /// Record a review decision on a pending memory candidate (V119).
+    /// Returns `None` when the candidate is not pending in this project.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::WriterClosed`] or propagates SQL errors.
+    pub async fn review_candidate(
+        &self,
+        workspace_id: WorkspaceId,
+        project_id: ProjectId,
+        id: String,
+        decision: crate::candidates::CandidateDecision,
+        reviewer: String,
+        note: Option<String>,
+        result_page_id: Option<String>,
+    ) -> StoreResult<Option<crate::candidates::CandidateRecord>> {
+        let (tx, rx) = oneshot::channel();
+        self.send(WriteCmd::ReviewCandidate {
+            workspace_id,
+            project_id,
+            id,
+            decision,
+            reviewer,
+            note,
+            result_page_id,
+            reply: tx,
+        })
+        .await?;
         rx.await.map_err(|_| StoreError::WriterClosed)?
     }
 
@@ -6557,6 +6620,32 @@ fn worker_loop(mut conn: Connection, mut rx: mpsc::Receiver<WriteCmd>) {
                     offset,
                 );
                 send_or_warn(reply, result, "list_recent_workstreams");
+            }
+            WriteCmd::CreateCandidate { candidate, reply } => {
+                let result = crate::candidates::insert_candidate(&mut conn, &candidate);
+                send_or_warn(reply, result, "insert_candidate");
+            }
+            WriteCmd::ReviewCandidate {
+                workspace_id,
+                project_id,
+                id,
+                decision,
+                reviewer,
+                note,
+                result_page_id,
+                reply,
+            } => {
+                let result = crate::candidates::review_candidate(
+                    &mut conn,
+                    workspace_id,
+                    project_id,
+                    &id,
+                    decision,
+                    &reviewer,
+                    note.as_deref(),
+                    result_page_id.as_deref(),
+                );
+                send_or_warn(reply, result, "review_candidate");
             }
         }
     }
